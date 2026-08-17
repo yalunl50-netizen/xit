@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdown 编辑器</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e3e6ea;
+    --text: #24292f;
+    --muted: #6a737d;
+    --accent: #2f6fed;
+    --accent-soft: #eaf1ff;
+    --code-bg: #f3f4f6;
+    --blockquote: #e8f0fe;
+    --shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+  }
+  [data-theme="dark"] {
+    --bg: #15171a;
+    --panel: #1e2126;
+    --border: #30353d;
+    --text: #e6e8eb;
+    --muted: #9aa3ad;
+    --accent: #6ea8fe;
+    --accent-soft: #24344d;
+    --code-bg: #282c34;
+    --blockquote: #25304a;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    z-index: 5;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; white-space: nowrap; }
+  .brand .logo {
+    width: 28px; height: 28px; border-radius: 7px;
+    background: linear-gradient(135deg, #2f6fed, #6ea8fe);
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700;
+  }
+  .spacer { flex: 1; }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .toolbar button, header button {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 6px 9px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .toolbar button:hover, header button:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .toolbar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  .toolbar button b { font-weight: 800; }
+  .toolbar button i { font-style: italic; font-family: Georgia, serif; }
+  .toolbar button .strike { text-decoration: line-through; }
+
+  main {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  .pane {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .pane.editor { border-right: 1px solid var(--border); background: var(--panel); }
+  .pane-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    font-size: 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    user-select: none;
+  }
+  textarea {
+    flex: 1;
+    resize: none;
+    border: 0;
+    outline: 0;
+    padding: 18px 20px;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--text);
+    background: transparent;
+    tab-size: 2;
+  }
+  .preview {
+    flex: 1;
+    overflow: auto;
+    padding: 18px 24px 60px;
+    background: var(--bg);
+    line-height: 1.65;
+    font-size: 15px;
+  }
+
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 6px 16px;
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+  }
+  footer .dot { width: 7px; height: 7px; border-radius: 50%; background: #31b57b; }
+
+  /* Preview typography */
+  .preview h1, .preview h2, .preview h3, .preview h4 {
+    margin: 1.2em 0 0.5em;
+    line-height: 1.3;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.3em;
+  }
+  .preview h1 { font-size: 1.8em; }
+  .preview h2 { font-size: 1.45em; }
+  .preview h3 { font-size: 1.2em; border-bottom: none; }
+  .preview h4 { font-size: 1.05em; border-bottom: none; }
+  .preview p { margin: 0.7em 0; }
+  .preview a { color: var(--accent); }
+  .preview img { max-width: 100%; border-radius: 6px; }
+  .preview pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    overflow: auto;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .preview code {
+    background: var(--code-bg);
+    border-radius: 4px;
+    padding: 0.15em 0.4em;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 0.9em;
+  }
+  .preview pre code { background: transparent; padding: 0; }
+  .preview blockquote {
+    margin: 0.8em 0;
+    padding: 6px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--blockquote);
+    color: var(--muted);
+    border-radius: 0 6px 6px 0;
+  }
+  .preview ul, .preview ol { margin: 0.6em 0; padding-left: 1.6em; }
+  .preview li { margin: 0.25em 0; }
+  .preview hr { border: 0; border-top: 2px solid var(--border); margin: 1.5em 0; }
+  .preview table { border-collapse: collapse; margin: 1em 0; width: 100%; }
+  .preview th, .preview td { border: 1px solid var(--border); padding: 7px 12px; text-align: left; }
+  .preview th { background: var(--code-bg); font-weight: 600; }
+  .preview input[type="checkbox"] { margin-right: 6px; }
+
+  @media (max-width: 720px) {
+    main { flex-direction: column; }
+    .pane.editor { border-right: 0; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body data-theme="light">
+  <header>
+    <div class="brand">
+      <span class="logo">M↓</span>
+      <span>Markdown 编辑器</span>
+    </div>
+    <div class="spacer"></div>
+    <button id="btnOpen" title="打开已有的 Markdown 文件进行编辑">打开文件</button>
+    <button id="btnSave" title="保存到当前文件 (Ctrl+S)">保存</button>
+    <button id="btnExportMd" title="另存为新的 Markdown 文件">导出 .md</button>
+    <button id="btnExportHtml" title="下载为网页文件">导出 .html</button>
+    <button id="btnTheme" title="切换深色/浅色模式">深色模式</button>
+    <button id="btnClear" title="清空编辑器内容">清空</button>
+  </header>
+
+  <div class="toolbar">
+    <button data-action="bold" title="加粗 (Ctrl+B)"><b>B</b></button>
+    <button data-action="italic" title="斜体 (Ctrl+I)"><i>I</i></button>
+    <button data-action="strike" title="删除线"><span class="strike">S</span></button>
+    <span class="sep"></span>
+    <button data-action="h1" title="一级标题">H1</button>
+    <button data-action="h2" title="二级标题">H2</button>
+    <button data-action="h3" title="三级标题">H3</button>
+    <span class="sep"></span>
+    <button data-action="quote" title="引用">“ ”</button>
+    <button data-action="code" title="行内代码">&lt;/&gt;</button>
+    <button data-action="codeblock" title="代码块">{ }</button>
+    <button data-action="link" title="链接 (Ctrl+K)">🔗</button>
+    <button data-action="image" title="图片">🖼</button>
+    <span class="sep"></span>
+    <button data-action="ul" title="无序列表">•≡</button>
+    <button data-action="ol" title="有序列表">1≡</button>
+    <button data-action="task" title="任务列表">☑</button>
+    <span class="sep"></span>
+    <button data-action="table" title="表格">▦</button>
+    <button data-action="hr" title="分隔线">―</button>
+  </div>
+
+  <main>
+    <section class="pane editor">
+      <div class="pane-header"><span>编辑</span><span id="editHint">Ctrl+S 保存</span></div>
+      <textarea id="editor" spellcheck="false" placeholder="在这里输入 Markdown……"></textarea>
+    </section>
+    <section class="pane">
+      <div class="pane-header"><span>预览</span></div>
+      <div class="preview" id="preview"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span class="dot"></span>
+    <span id="saveState">就绪</span>
+    <span id="fileName">未打开文件</span>
+    <span id="wordCount">0 字</span>
+    <span id="lineCount">0 行</span>
+  </footer>
+
+  <script>
+    (function () {
+      const editor = document.getElementById('editor');
+      const preview = document.getElementById('preview');
+      const saveState = document.getElementById('saveState');
+      const wordCount = document.getElementById('wordCount');
+      const lineCount = document.getElementById('lineCount');
+      const STORAGE_KEY = 'markdown-editor-content-v1';
+      const THEME_KEY = 'markdown-editor-theme-v1';
+
+      /* ---------------- Markdown 渲染 ---------------- */
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderInline(text) {
+        const codes = [];
+        // 先提取行内代码，避免被后续规则破坏
+        text = text.replace(/`([^`\n]+)`/g, function (m, c) {
+          codes.push(escapeHtml(c));
+          return '\u0000' + (codes.length - 1) + '\u0000';
+        });
+        text = escapeHtml(text);
+
+        // 图片
+        text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+          function (m, alt, src, title) {
+            const t = title ? ' title="' + escapeHtml(title) + '"' : '';
+            return '<img src="' + escapeHtml(src) + '" alt="' + escapeHtml(alt) + '"' + t + '>';
+          });
+        // 链接
+        text = text.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g,
+          function (m, label, url, title) {
+            const t = title ? ' title="' + escapeHtml(title) + '"' : '';
+            return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer"' + t + '>' + label + '</a>';
+          });
+        // 加粗
+        text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+        // 斜体
+        text = text.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+        text = text.replace(/(^|[^_])_([^_\n]+)_(?!_)/g, '$1<em>$2</em>');
+        // 删除线
+        text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+        // 换行
+        text = text.replace(/\n/g, '<br>');
+        // 还原行内代码
+        text = text.replace(/\u0000(\d+)\u0000/g, function (m, idx) {
+          return '<code>' + codes[+idx] + '</code>';
+        });
+        return text;
+      }
+
+      function isListItem(line) {
+        return /^\s*(?:[-*+]|\d+\.)\s+/.test(line);
+      }
+
+      function isBlockStart(line) {
+        return /^\s*```/.test(line) ||
+          /^\s{0,3}#{1,6}\s/.test(line) ||
+          /^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line) ||
+          /^\s{0,3}>/.test(line) ||
+          isListItem(line);
+      }
+
+      function isTableSeparator(line) {
+        return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+      }
+
+      function splitRow(line) {
+        return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (s) { return s.trim(); });
+      }
+
+      function parseList(lines, startIdx) {
+        const first = lines[startIdx];
+        const fm = first.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+        const baseIndent = fm[1].length;
+        const type = /^\s*\d+\./.test(first) ? 'ol' : 'ul';
+        let out = '<' + type + '>';
+        let i = startIdx;
+
+        while (i < lines.length) {
+          const line = lines[i];
+          if (line.trim() === '') {
+            let j = i + 1;
+            while (j < lines.length && lines[j].trim() === '') j++;
+            if (j < lines.length && isListItem(lines[j]) && lines[j].match(/^(\s*)/)[1].length >= baseIndent) {
+              i = j;
+              continue;
+            }
+            break;
+          }
+          const mm = line.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+          if (!mm) break;
+          const indent = mm[1].length;
+          if (indent < baseIndent) break;
+
+          if (indent === baseIndent) {
+            let content = mm[3];
+            let j = i + 1;
+            const cont = [];
+            while (j < lines.length) {
+              const nl = lines[j];
+              if (nl.trim() === '') break;
+              const nlIndent = (nl.match(/^\s*/) || [''])[0].length;
+              if (isListItem(nl)) break;
+              if (nlIndent > baseIndent) {
+                cont.push(nl.trim());
+                j++;
+              } else break;
+            }
+            if (cont.length) content += ' ' + cont.join(' ');
+
+            let itemHtml;
+            const taskMatch = content.match(/^\s*\[([ xX])\]\s+(.*)$/);
+            if (taskMatch) {
+              const checked = taskMatch[1].toLowerCase() === 'x';
+              itemHtml = '<input type="checkbox" disabled' + (checked ? ' checked' : '') + '> ' + renderInline(taskMatch[2]);
+            } else {
+              itemHtml = renderInline(content);
+            }
+
+            let k = j;
+            if (k < lines.length && lines[k].trim() !== '' && isListItem(lines[k]) &&
+                lines[k].match(/^(\s*)/)[1].length > baseIndent) {
+              const nested = parseList(lines, k);
+              itemHtml += nested.html;
+              k = nested.next;
+            }
+            out += '<li>' + itemHtml + '</li>';
+            i = k;
+          } else {
+            const nested = parseList(lines, i);
+            out += nested.html;
+            i = nested.next;
+          }
+        }
+        out += '</' + type + '>';
+        return { html: out, next: i };
+      }
+
+      function renderMarkdown(src) {
+        const lines = String(src).replace(/\r\n?/g, '\n').split('\n');
+        const html = [];
+        let i = 0;
+
+        while (i < lines.length) {
+          const line = lines[i];
+          if (line.trim() === '') { i++; continue; }
+
+          // 围栏代码块
+          if (/^\s*```/.test(line)) {
+            const lang = line.trim().slice(3).trim();
+            i++;
+            const buf = [];
+            while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+              buf.push(lines[i]);
+              i++;
+            }
+            if (i < lines.length) i++;
+            html.push('<pre><code' + (lang ? ' class="language-' + escapeHtml(lang) + '"' : '') + '>' +
+              escapeHtml(buf.join('\n')) + '</code></pre>');
+            continue;
+          }
+
+          // 标题
+          let m = line.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+          if (m) {
+            const level = m[1].length;
+            html.push('<h' + level + '>' + renderInline(m[2].trim()) + '</h' + level + '>');
+            i++;
+            continue;
+          }
+
+          // 分隔线
+          if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) {
+            html.push('<hr>');
+            i++;
+            continue;
+          }
+
+          // 引用
+          if (/^\s{0,3}>/.test(line)) {
+            const buf = [];
+            while (i < lines.length && (/^\s{0,3}>/.test(lines[i]) ||
+              (lines[i].trim() === '' && i + 1 < lines.length && /^\s{0,3}>/.test(lines[i + 1])))) {
+              buf.push(lines[i].trim() === '' ? '>' : lines[i].replace(/^\s{0,3}>\s?/, ''));
+              i++;
+            }
+            html.push('<blockquote>' + renderMarkdown(buf.join('\n')) + '</blockquote>');
+            continue;
+          }
+
+          // 列表
+          if (isListItem(line)) {
+            const res = parseList(lines, i);
+            html.push(res.html);
+            i = res.next;
+            continue;
+          }
+
+          // 表格
+          if (line.indexOf('|') !== -1 && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+            const header = splitRow(line);
+            const aligns = splitRow(lines[i + 1]).map(function (c) {
+              if (/^:-+:$/.test(c)) return 'center';
+              if (/^:-+/.test(c)) return 'left';
+              if (/-+:$/.test(c)) return 'right';
+              return 'left';
+            });
+            i += 2;
+            const rows = [];
+            while (i < lines.length && lines[i].indexOf('|') !== -1 && lines[i].trim() !== '') {
+              rows.push(splitRow(lines[i]));
+              i++;
+            }
+            let t = '<table><thead><tr>';
+            header.forEach(function (h, idx) {
+              t += '<th style="text-align:' + (aligns[idx] || 'left') + '">' + renderInline(h) + '</th>';
+            });
+            t += '</tr></thead><tbody>';
+            rows.forEach(function (r) {
+              t += '<tr>';
+              header.forEach(function (_, idx) {
+                t += '<td style="text-align:' + (aligns[idx] || 'left') + '">' + renderInline(r[idx] || '') + '</td>';
+              });
+              t += '</tr>';
+            });
+            t += '</tbody></table>';
+            html.push(t);
+            continue;
+          }
+
+          // 段落
+          const para = [line];
+          i++;
+          while (i < lines.length && lines[i].trim() !== '' && !isBlockStart(lines[i]) &&
+            !(lines[i].indexOf('|') !== -1 && i + 1 < lines.length && isTableSeparator(lines[i + 1]))) {
+            para.push(lines[i]);
+            i++;
+          }
+          html.push('<p>' + renderInline(para.join('\n')) + '</p>');
+        }
+        return html.join('\n');
+      }
+
+      /* ---------------- 编辑区操作 ---------------- */
+      function getSelection() {
+        return { start: editor.selectionStart, end: editor.selectionEnd };
+      }
+
+      function setSelection(start, end) {
+        editor.focus();
+        editor.setSelectionRange(start, end);
+      }
+
+      function replaceRange(start, end, text) {
+        editor.value = editor.value.slice(0, start) + text + editor.value.slice(end);
+      }
+
+      function wrapSelection(before, after, placeholder) {
+        const { start, end } = getSelection();
+        const selected = editor.value.slice(start, end) || placeholder || '';
+        replaceRange(start, end, before + selected + after);
+        const selStart = start + before.length;
+        setSelection(selStart, selStart + selected.length);
+        render();
+      }
+
+      function prefixLines(prefix) {
+        const { start, end } = getSelection();
+        const before = editor.value.slice(0, start);
+        const selected = editor.value.slice(start, end);
+        const after = editor.value.slice(end);
+        const lineStart = before.lastIndexOf('\n') + 1;
+        const newText = before.slice(0, lineStart) + prefix + before.slice(lineStart) + selected.replace(/\n/g, '\n' + prefix) + after;
+        editor.value = newText;
+        render();
+      }
+
+      function insertBlock(text) {
+        const { start } = getSelection();
+        const before = editor.value.slice(0, start);
+        const needNewline = before.length && !before.endsWith('\n');
+        replaceRange(start, start, (needNewline ? '\n' : '') + text);
+        const pos = start + (needNewline ? 1 : 0) + text.length;
+        setSelection(pos, pos);
+        render();
+      }
+
+      const actions = {
+        bold: function () { wrapSelection('**', '**', '加粗文字'); },
+        italic: function () { wrapSelection('*', '*', '斜体文字'); },
+        strike: function () { wrapSelection('~~', '~~', '删除文字'); },
+        h1: function () { prefixLines('# '); },
+        h2: function () { prefixLines('## '); },
+        h3: function () { prefixLines('### '); },
+        quote: function () { prefixLines('> '); },
+        code: function () { wrapSelection('`', '`', '代码'); },
+        codeblock: function () { insertBlock('```\n\n```'); },
+        link: function () { wrapSelection('[', '](https://)', '链接文字'); },
+        image: function () { insertBlock('![描述](https://图片地址)'); },
+        ul: function () { prefixLines('- '); },
+        ol: function () { prefixLines('1. '); },
+        task: function () { prefixLines('- [ ] '); },
+        table: function () { insertBlock('| 列1 | 列2 |\n| --- | --- |\n| 内容 | 内容 |'); },
+        hr: function () { insertBlock('---'); }
+      };
+
+      document.querySelectorAll('.toolbar button[data-action]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          actions[btn.dataset.action]();
+        });
+      });
+
+      /* ---------------- 渲染与计数 ---------------- */
+      let renderTimer = null;
+      function render() {
+        preview.innerHTML = renderMarkdown(editor.value);
+        const text = editor.value;
+        const chars = text.replace(/\s/g, '').length;
+        const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+        wordCount.textContent = chars + ' 字';
+        lineCount.textContent = text.split('\n').length + ' 行';
+      }
+
+      function persistLocal() {
+        try {
+          localStorage.setItem(STORAGE_KEY, editor.value);
+        } catch (e) {
+          saveState.textContent = '本地备份失败';
+        }
+      }
+
+      const fileNameLabel = document.getElementById('fileName');
+      let currentFile = null; // { path, name, handle }
+      let dirty = false;
+
+      function updateFileState(mode) {
+        fileNameLabel.textContent = currentFile ? '文件：' + currentFile.name : '未打开文件';
+        if (mode === 'dirty') {
+          saveState.textContent = '有未保存的修改';
+        } else if (mode === 'saved' || mode === 'opened' || mode === 'exported') {
+          const label = mode === 'opened' ? '已打开' : mode === 'exported' ? '已导出' : '已保存';
+          saveState.textContent = label + ' ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        }
+      }
+
+      function hasNativeBridge() {
+        return window.pywebview && window.pywebview.api &&
+          typeof window.pywebview.api.open_file === 'function';
+      }
+
+      editor.addEventListener('input', function () {
+        render();
+        dirty = true;
+        updateFileState('dirty');
+        clearTimeout(renderTimer);
+        renderTimer = setTimeout(persistLocal, 400);
+      });
+
+      /* ---------------- 快捷键 ---------------- */
+      editor.addEventListener('keydown', function (e) {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          saveDocument();
+          return;
+        }
+        if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); actions.bold(); return; }
+        if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); actions.italic(); return; }
+        if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); actions.link(); return; }
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          const { start, end } = getSelection();
+          if (e.shiftKey) {
+            // 去除行首缩进
+            const lineStart = editor.value.lastIndexOf('\n', start - 1) + 1;
+            const seg = editor.value.slice(lineStart, start);
+            const remove = Math.min(2, seg.length);
+            if (/^ {1,2}$/.test(seg)) {
+              replaceRange(lineStart, start, '');
+              setSelection(start - remove, end - remove);
+            }
+          } else {
+            replaceRange(start, end, '  ');
+            setSelection(start + 2, end + 2);
+          }
+          render();
+        }
+      });
+
+      /* ---------------- 打开与保存文件 ---------------- */
+      function downloadFile(name, content, type) {
+        const blob = new Blob([content], { type: type + ';charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function applyOpenedContent(content, meta, clean) {
+        editor.value = content;
+        render();
+        persistLocal();
+        currentFile = meta;
+        dirty = !clean;
+        updateFileState(clean ? 'opened' : 'dirty');
+      }
+
+      function openDocument() {
+        // 窗口程序：调用原生文件对话框
+        if (hasNativeBridge()) {
+          window.pywebview.api.open_file().then(function (res) {
+            if (!res) return;
+            if (res.error) { alert('打开失败：' + res.error); return; }
+            applyOpenedContent(res.content, { path: res.path, name: res.name }, true);
+          }).catch(function (e) { alert('打开失败：' + e.message); });
+          return;
+        }
+        // 浏览器：优先使用文件系统访问接口（可保存回原文件）
+        if (window.showOpenFilePicker) {
+          window.showOpenFilePicker({
+            types: [{ description: 'Markdown 文件', accept: { 'text/markdown': ['.md', '.markdown', '.txt'] } }],
+            multiple: false
+          }).then(function (handles) {
+            if (!handles || !handles.length) return;
+            const handle = handles[0];
+            return handle.getFile().then(function (file) {
+              return file.text().then(function (text) {
+                applyOpenedContent(text, { path: null, name: file.name, handle: handle }, true);
+              });
+            });
+          }).catch(function (e) {
+            if (e && e.name === 'AbortError') return;
+            openViaFileInput();
+          });
+          return;
+        }
+        openViaFileInput();
+      }
+
+      function openViaFileInput() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.md,.markdown,.txt';
+        input.onchange = function () {
+          const file = input.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = function () {
+            applyOpenedContent(String(reader.result), { path: null, name: file.name, handle: null }, true);
+          };
+          reader.readAsText(file, 'utf-8');
+        };
+        input.click();
+      }
+
+      function saveDocument() {
+        const content = editor.value;
+        // 窗口程序：写回原文件，或弹出“另存为”
+        if (hasNativeBridge()) {
+          const request = currentFile && currentFile.path
+            ? window.pywebview.api.save_file(currentFile.path, content)
+            : window.pywebview.api.save_file_as(content, (currentFile && currentFile.name) || 'markdown.md');
+          request.then(function (res) {
+            if (!res) return;
+            if (res.error) { alert('保存失败：' + res.error); return; }
+            currentFile = { path: res.path, name: res.name };
+            dirty = false;
+            updateFileState('saved');
+          }).catch(function (e) { alert('保存失败：' + e.message); });
+          return;
+        }
+        // 浏览器：有可写文件句柄时直接写回原文件
+        if (currentFile && currentFile.handle) {
+          currentFile.handle.createWritable().then(function (writable) {
+            return writable.write(content).then(function () { return writable.close(); });
+          }).then(function () {
+            dirty = false;
+            updateFileState('saved');
+          }).catch(function (e) { alert('保存失败：' + e.message); });
+          return;
+        }
+        // 其他情况：另存为下载
+        downloadFile((currentFile && currentFile.name) || 'markdown.md', content, 'text/markdown');
+        dirty = false;
+        updateFileState('exported');
+      }
+
+      document.getElementById('btnOpen').addEventListener('click', openDocument);
+      document.getElementById('btnSave').addEventListener('click', saveDocument);
+
+      document.getElementById('btnExportMd').addEventListener('click', function () {
+        downloadFile('markdown.md', editor.value, 'text/markdown');
+      });
+
+      document.getElementById('btnExportHtml').addEventListener('click', function () {
+        const doc = '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n' +
+          '<title>预览</title>\n<style>body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;max-width:820px;margin:40px auto;padding:0 20px;line-height:1.7;color:#24292f}pre{background:#f6f8fa;padding:14px;border-radius:8px;overflow:auto}code{background:#f6f8fa;padding:2px 5px;border-radius:4px}blockquote{border-left:4px solid #2f6fed;margin:0;padding:4px 16px;color:#6a737d;background:#f6f8fa}img{max-width:100%}table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:7px 12px}</style>\n</head>\n<body>\n' +
+          renderMarkdown(editor.value) + '\n</body>\n</html>';
+        downloadFile('markdown.html', doc, 'text/html');
+      });
+
+      document.getElementById('btnClear').addEventListener('click', function () {
+        if (confirm('确定要清空编辑器内容吗？')) {
+          editor.value = '';
+          render();
+          dirty = true;
+          updateFileState('dirty');
+          persistLocal();
+        }
+      });
+
+      /* ---------------- 主题 ---------------- */
+      const btnTheme = document.getElementById('btnTheme');
+      function applyTheme(theme) {
+        document.body.dataset.theme = theme;
+        btnTheme.textContent = theme === 'dark' ? '浅色模式' : '深色模式';
+        try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+      }
+      btnTheme.addEventListener('click', function () {
+        applyTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
+      });
+
+      /* ---------------- 初始化 ---------------- */
+      const SAMPLE = '# 欢迎使用 Markdown 编辑器\n\n在这里输入内容，右侧会**实时预览**。\n\n## 常用语法\n\n- **加粗**、*斜体*、~~删除线~~、`行内代码`\n- 有序列表\n- [ ] 待办事项\n- [x] 已完成\n\n### 引用\n\n> 这是一段引用文字。\n\n### 代码块\n\n```python\nprint("你好，世界")\n```\n\n### 表格\n\n| 功能 | 说明 |\n| --- | --- |\n| 导入 | 打开本地 .md 文件 |\n| 导出 | 保存为 .md 或 .html |\n\n---\n\n自动保存已开启，无需担心内容丢失。';
+
+      try {
+        const savedTheme = localStorage.getItem(THEME_KEY);
+        if (savedTheme) applyTheme(savedTheme);
+        const saved = localStorage.getItem(STORAGE_KEY);
+        editor.value = saved !== null ? saved : SAMPLE;
+      } catch (e) {
+        editor.value = SAMPLE;
+      }
+      render();
+    })();
+  </script>
+</body>
+</html>
